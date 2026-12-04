@@ -33,6 +33,7 @@ export interface PengaturanProfil {
   suara: boolean;
   skalaTeks: SkalaTeks;
   getar: boolean;
+  batasMenitSesi?: number;
 }
 
 export interface Profil {

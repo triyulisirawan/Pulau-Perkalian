@@ -9,6 +9,7 @@ import {
   RotateCcw,
   Sparkles,
   Trophy,
+  Users,
   Zap,
 } from 'lucide-react';
 import { Fakta, SoalLatihan } from '../types';
@@ -349,6 +350,7 @@ interface LayarLatihanIntiProps {
   getarAktif: boolean;
   onCatatJawaban: (faktaId: string, benar: boolean, waktuMs: number) => void;
   onSelesaiLatihanInti: () => void;
+  onPerubahanJeda?: (dijeda: boolean) => void;
 }
 
 export function LayarLatihanInti({
@@ -357,6 +359,7 @@ export function LayarLatihanInti({
   getarAktif,
   onCatatJawaban,
   onSelesaiLatihanInti,
+  onPerubahanJeda,
 }: LayarLatihanIntiProps) {
   const [antrean, setAntrean] = useState<SoalLatihan[]>(soalAwal);
   const [indeks, setIndeks] = useState(0);
@@ -374,13 +377,21 @@ export function LayarLatihanInti({
     akumulasiWaktuSebelumJedaRef.current = 0;
   }, [indeks]);
 
+  useEffect(() => {
+    return () => {
+      onPerubahanJeda?.(false);
+    };
+  }, [onPerubahanJeda]);
+
   const toggleJeda = () => {
     if (!dijeda) {
       akumulasiWaktuSebelumJedaRef.current += performance.now() - mulaiSoalRef.current;
       setDijeda(true);
+      onPerubahanJeda?.(true);
     } else {
       mulaiSoalRef.current = performance.now();
       setDijeda(false);
+      onPerubahanJeda?.(false);
     }
   };
 
@@ -683,7 +694,9 @@ interface LayarRingkasanSesiProps {
   faktaBaruLancar: number;
   streak: number;
   pakaiTokenBebas: boolean;
+  waktuHabis?: boolean;
   onKembaliKePeta: () => void;
+  onGantiAnakBerikutnya: () => void;
 }
 
 export function LayarRingkasanSesi({
@@ -694,26 +707,39 @@ export function LayarRingkasanSesi({
   faktaBaruLancar,
   streak,
   pakaiTokenBebas,
+  waktuHabis = false,
   onKembaliKePeta,
+  onGantiAnakBerikutnya,
 }: LayarRingkasanSesiProps) {
-  const akurasi = soalDijawab > 0 ? Math.round((benarDijawab / soalDijawab) * 100) : 100;
-  const detikRata = (rataWaktuMs / 1000).toFixed(1).replace('.', ',');
-  const kalimatApresiasi = buatKalimatApresiasi(
-    soalDijawab,
-    benarDijawab,
-    rataWaktuMs,
-    faktaBaruLancar,
-    nama
-  );
+  const akurasi = soalDijawab > 0 ? Math.round((benarDijawab / soalDijawab) * 100) : 0;
+  const detikRata =
+    soalDijawab > 0 ? (rataWaktuMs / 1000).toFixed(1).replace('.', ',') : '0,0';
+  const kalimatApresiasi =
+    soalDijawab > 0
+      ? buatKalimatApresiasi(soalDijawab, benarDijawab, rataWaktuMs, faktaBaruLancar, nama)
+      : `Terima kasih sudah mencoba hari ini, ${nama}! Yuk beri giliran kepada teman berikutnya dulu.`;
 
   return (
     <div className="rounded-[20px] p-6 bg-white dark:bg-[#0E4A6B] border border-[#EAD6B3] dark:border-[#165D85] shadow-sm space-y-6 text-center">
-      <div className="w-16 h-16 rounded-full bg-[#2FBF71]/20 text-[#2FBF71] flex items-center justify-center mx-auto">
-        <Trophy className="w-9 h-9" />
+      <div
+        className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto ${
+          waktuHabis
+            ? 'bg-[#FFC94A]/25 text-[#06283D] dark:text-[#FFC94A]'
+            : 'bg-[#2FBF71]/20 text-[#2FBF71]'
+        }`}
+      >
+        {waktuHabis ? <Clock className="w-9 h-9" /> : <Trophy className="w-9 h-9" />}
       </div>
 
-      <div className="space-y-1.5">
-        <h1 className="font-display text-3xl font-extrabold">Sesi Hari Ini Tuntas!</h1>
+      <div className="space-y-2">
+        <h1 className="font-display text-3xl font-extrabold">
+          {waktuHabis ? 'Waktu Sesi Habis!' : 'Sesi Hari Ini Tuntas!'}
+        </h1>
+        {waktuHabis && (
+          <div className="p-3.5 rounded-[16px] bg-[#FFC94A]/20 border border-[#FFC94A] text-sm font-bold text-[#06283D] dark:text-[#F7EBD2]">
+            Sesi ditutup otomatis agar bisa bergantian dengan anak lainnya. Semua progresmu sudah tersimpan aman!
+          </div>
+        )}
         <p className="text-sm text-[#0E4A6B] dark:text-[#F7EBD2]/85 max-w-md mx-auto leading-relaxed">
           {kalimatApresiasi}
         </p>
@@ -756,13 +782,45 @@ export function LayarRingkasanSesi({
         {pakaiTokenBebas ? ' (1 Token Bebas mingguan otomatis menjaga streakmu tetap utuh)' : ''}
       </div>
 
-      <button
-        type="button"
-        onClick={onKembaliKePeta}
-        className="w-full min-h-[56px] px-6 rounded-full bg-[#FF6B57] hover:bg-[#E85844] text-white font-display font-bold text-lg shadow-sm"
-      >
-        Kembali ke Peta 10×10
-      </button>
+      <div className="space-y-2.5">
+        {waktuHabis ? (
+          <>
+            <button
+              type="button"
+              onClick={onGantiAnakBerikutnya}
+              className="w-full min-h-[56px] px-6 rounded-full bg-[#FF6B57] hover:bg-[#E85844] text-white font-display font-bold text-lg flex items-center justify-center gap-2 shadow-sm"
+            >
+              <Users className="w-5 h-5" />
+              <span>Ganti Anak / Giliran Berikutnya</span>
+            </button>
+            <button
+              type="button"
+              onClick={onKembaliKePeta}
+              className="w-full min-h-[56px] px-6 rounded-full border border-[#EAD6B3] dark:border-[#165D85] font-display font-bold text-base"
+            >
+              Lihat Peta 10×10
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onKembaliKePeta}
+              className="w-full min-h-[56px] px-6 rounded-full bg-[#FF6B57] hover:bg-[#E85844] text-white font-display font-bold text-lg shadow-sm"
+            >
+              Kembali ke Peta 10×10
+            </button>
+            <button
+              type="button"
+              onClick={onGantiAnakBerikutnya}
+              className="w-full min-h-[56px] px-6 rounded-full border border-[#EAD6B3] dark:border-[#165D85] font-display font-bold text-base flex items-center justify-center gap-2"
+            >
+              <Users className="w-4 h-4" />
+              <span>Ganti Anak / Giliran Berikutnya</span>
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

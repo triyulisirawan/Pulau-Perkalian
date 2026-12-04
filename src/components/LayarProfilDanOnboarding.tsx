@@ -19,6 +19,7 @@ interface LayarPilihProfilProps {
   onBukaMasukSiswa: () => void;
   onMasukGuruGoogle: () => void;
   sedangLoginGuru: boolean;
+  pesanLoginGuru?: string | null;
   guruAktifEmail?: string | null;
   onBukaDashboardGuru: () => void;
 }
@@ -30,6 +31,7 @@ export function LayarPilihProfil({
   onBukaMasukSiswa,
   onMasukGuruGoogle,
   sedangLoginGuru,
+  pesanLoginGuru,
   guruAktifEmail,
   onBukaDashboardGuru,
 }: LayarPilihProfilProps) {
@@ -86,6 +88,15 @@ export function LayarPilihProfil({
             </button>
           )}
         </div>
+
+        {pesanLoginGuru && (
+          <div
+            role="status"
+            className="mx-4 sm:mx-5 mb-4 sm:mb-5 p-3.5 rounded-[16px] bg-[#FFC94A]/20 border border-[#FFC94A] text-xs sm:text-sm font-semibold leading-relaxed"
+          >
+            {pesanLoginGuru}
+          </div>
+        )}
       </div>
 
       {/* Daftar Kartu Profil di Perangkat Ini */}

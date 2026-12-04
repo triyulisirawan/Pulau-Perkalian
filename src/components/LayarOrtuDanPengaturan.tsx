@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
+  Clock,
   Download,
   Lock,
   Moon,
@@ -355,6 +357,39 @@ export function LayarPengaturan({
     { nilai: 1.3, label: '1.3× (Besar)' },
   ];
 
+  const menitTersimpan = profil.pengaturan.batasMenitSesi || 10;
+  const [inputMenit, setInputMenit] = useState<string>(String(menitTersimpan));
+  const [pesanBatasWaktu, setPesanBatasWaktu] = useState<{
+    tipe: 'sukses' | 'peringatan';
+    teks: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setInputMenit(String(profil.pengaturan.batasMenitSesi || 10));
+  }, [profil.id, profil.pengaturan.batasMenitSesi]);
+
+  useEffect(() => {
+    setPesanBatasWaktu(null);
+  }, [profil.id]);
+
+  const handleSimpanBatasWaktu = (e: React.FormEvent) => {
+    e.preventDefault();
+    const angka = parseInt(inputMenit.trim(), 10);
+    if (!Number.isFinite(angka) || angka < 1 || angka > 180) {
+      setPesanBatasWaktu({
+        tipe: 'peringatan',
+        teks: 'Masukkan angka antara 1 sampai 180 menit.',
+      });
+      return;
+    }
+    onUbahPengaturan({ batasMenitSesi: angka });
+    setInputMenit(String(angka));
+    setPesanBatasWaktu({
+      tipe: 'sukses',
+      teks: `Batas waktu sesi disimpan: ${angka} menit.`,
+    });
+  };
+
   return (
     <div className="space-y-5 pb-8">
       <div className="rounded-[20px] p-5 bg-white dark:bg-[#0E4A6B] border border-[#EAD6B3] dark:border-[#165D85] shadow-sm flex items-center justify-between">
@@ -440,6 +475,70 @@ export function LayarPengaturan({
           })}
         </div>
       </div>
+
+      {/* Batas Waktu Sesi (form bebas diisi angka dalam menit) */}
+      <form
+        onSubmit={handleSimpanBatasWaktu}
+        className="rounded-[20px] p-5 bg-white dark:bg-[#0E4A6B] border border-[#EAD6B3] dark:border-[#165D85] shadow-sm space-y-3"
+      >
+        <div>
+          <label
+            htmlFor="input-batas-menit-sesi"
+            className="font-display text-lg font-bold flex items-center gap-2"
+          >
+            <Clock className="w-5 h-5 text-[#FFC94A]" />
+            <span>Batas Waktu per Sesi</span>
+          </label>
+          <p className="text-xs text-[#0E4A6B] dark:text-[#F7EBD2]/80 mt-0.5">
+            Isi durasi pengerjaan dalam menit. Jika waktu habis, sesi langsung disimpan dan ditutup agar bisa bergantian dengan anak lain.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div className="flex-1 flex items-center gap-2.5 rounded-[16px] bg-[#F7EBD2]/40 dark:bg-[#06283D] border border-[#EAD6B3] dark:border-[#165D85] px-4 min-h-[56px] focus-within:border-[#4FC3F7]">
+            <input
+              id="input-batas-menit-sesi"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={180}
+              step={1}
+              value={inputMenit}
+              onChange={(e) => {
+                setInputMenit(e.target.value);
+                setPesanBatasWaktu(null);
+              }}
+              placeholder="Contoh: 10"
+              className="w-full bg-transparent font-display font-extrabold text-xl tabular-nums outline-none"
+            />
+            <span className="font-display font-bold text-sm text-[#0E4A6B] dark:text-[#F7EBD2]/80 shrink-0">
+              menit
+            </span>
+          </div>
+          <button
+            type="submit"
+            className="min-h-[56px] px-6 rounded-full bg-[#FF6B57] text-white font-display font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <Check className="w-4 h-4" />
+            <span>Simpan</span>
+          </button>
+        </div>
+        {pesanBatasWaktu && (
+          <p
+            className={`text-xs font-bold flex items-center gap-1.5 ${
+              pesanBatasWaktu.tipe === 'sukses'
+                ? 'text-[#2FBF71]'
+                : 'text-[#06283D] dark:text-[#FFC94A]'
+            }`}
+          >
+            {pesanBatasWaktu.tipe === 'sukses' ? (
+              <Check className="w-4 h-4 text-[#2FBF71] shrink-0" />
+            ) : (
+              <Clock className="w-4 h-4 text-[#FFC94A] shrink-0" />
+            )}
+            <span>{pesanBatasWaktu.teks}</span>
+          </p>
+        )}
+      </form>
 
       {/* Mode Tema Layar */}
       <div className="rounded-[20px] p-5 bg-white dark:bg-[#0E4A6B] border border-[#EAD6B3] dark:border-[#165D85] shadow-sm space-y-3">

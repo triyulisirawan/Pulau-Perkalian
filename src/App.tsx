@@ -3,11 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import { Compass, GraduationCap, Moon, Sun, User as UserIcon } from 'lucide-react';
+import { Clock, Compass, Moon, Sun } from 'lucide-react';
 import { auth, googleProvider, testConnection } from './firebase';
 import { Fakta, KelasSD, LayarApp, ModeTema, Profil, Sesi, SoalLatihan } from './types';
+import { mainkanNada } from './utils/sound';
 import {
   masukSebagaiSiswaDenganKode,
   pastikanProfilGuru,
@@ -65,6 +66,7 @@ interface DraftSesiHarian {
   keliruIds: string[];
   pakaiTokenBebas: boolean;
   streakAkhir: number;
+  waktuHabis: boolean;
 }
 
 export default function App() {
@@ -76,11 +78,18 @@ export default function App() {
   // State Auth Guru (Firebase Google Sign-In)
   const [guruUser, setGuruUser] = useState<User | null>(null);
   const [sedangLoginGuru, setSedangLoginGuru] = useState(false);
+  const [pesanLoginGuru, setPesanLoginGuru] = useState<string | null>(null);
 
   // State Soal Tes Kilat & Draft Sesi Harian (disimpan di memori selama sesi, commit ke localStorage hanya di akhir)
   const [soalTesKilat, setSoalTesKilat] = useState<SoalLatihan[]>([]);
   const [draftSesi, setDraftSesi] = useState<DraftSesiHarian | null>(null);
   const draftSesiRef = useRef<DraftSesiHarian | null>(null);
+
+  // State Batas Waktu Sesi Harian (default 10 menit = 600 detik)
+  const [totalDetikSesi, setTotalDetikSesi] = useState<number>(600);
+  const [sisaDetikSesi, setSisaDetikSesi] = useState<number>(600);
+  const [sesiDijeda, setSesiDijeda] = useState<boolean>(false);
+  const sudahMenutupSesiRef = useRef<boolean>(false);
 
   // 1. Uji koneksi Firestore & muat data localStorage saat awal aplikasi dibuka
   useEffect(() => {
@@ -183,13 +192,32 @@ export default function App() {
   };
 
   const handleMasukGuruGoogle = async () => {
+    if (sedangLoginGuru) return;
     setSedangLoginGuru(true);
+    setPesanLoginGuru(null);
     try {
       await signInWithPopup(auth, googleProvider);
       await pastikanProfilGuru();
       setLayar('dashboard_guru');
     } catch (err) {
-      console.error('Login Google dibatalkan atau gagal:', err);
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setPesanLoginGuru(
+          'Jendela masuk Google ditutup sebelum selesai. Klik tombol "Masuk Guru (Google)" lagi untuk mencoba.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setPesanLoginGuru(
+          'Jendela pop-up diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba masuk lagi.'
+        );
+      } else if (code === 'auth/unauthorized-domain') {
+        setPesanLoginGuru(
+          `Domain "${window.location.hostname}" belum terdaftar di Firebase Console (Authentication → Settings → Authorized domains).`
+        );
+      } else {
+        setPesanLoginGuru(
+          'Belum berhasil masuk dengan akun Google. Periksa koneksi internet lalu coba kembali.'
+        );
+      }
     } finally {
       setSedangLoginGuru(false);
     }
@@ -246,6 +274,13 @@ export default function App() {
     const { soalList: soalLatihanInti } = buatSoalLatihanInti(salinanFakta, faktaJurus.id);
     const faktaMakhlukBandel = pilihFaktaMakhlukBandel(salinanFakta, []);
 
+    const rawMenit = Number(profilAktif.pengaturan.batasMenitSesi);
+    const batasMenit =
+      Number.isFinite(rawMenit) && rawMenit >= 1
+        ? Math.min(180, Math.round(rawMenit))
+        : 10;
+    const detikBatas = batasMenit * 60;
+
     const draftAwal: DraftSesiHarian = {
       mulaiIso: new Date().toISOString(),
       mulaiMs: Date.now(),
@@ -261,10 +296,15 @@ export default function App() {
       keliruIds: [],
       pakaiTokenBebas: false,
       streakAkhir: profilAktif.streak,
+      waktuHabis: false,
     };
 
+    sudahMenutupSesiRef.current = false;
     draftSesiRef.current = draftAwal;
     setDraftSesi(draftAwal);
+    setTotalDetikSesi(detikBatas);
+    setSisaDetikSesi(detikBatas);
+    setSesiDijeda(false);
     setLayar('pemanasan');
   };
 
@@ -316,59 +356,107 @@ export default function App() {
   };
 
   /**
-   * Akhir Sesi Harian (setelah menang Makhluk Bandel):
+   * Akhir Sesi Harian (baik selesai tuntas maupun ditutup otomatis saat batas waktu habis):
    * - Hitung streak & token bebas
    * - Tambahkan entri Sesi
    * - Commit satu kali ke localStorage (dan sinkronkan ke Firestore jika Akun Siswa)
    */
-  const handleSelesaiMakhlukBandel = async () => {
-    const cur = draftSesiRef.current;
-    if (!cur || !profilAktif) return;
+  const tuntaskanSesiHarian = useCallback(
+    async (karenaWaktuHabis: boolean) => {
+      if (sudahMenutupSesiRef.current) return;
+      const cur = draftSesiRef.current;
+      if (!cur || !profilAktif) return;
+      sudahMenutupSesiRef.current = true;
+      setSesiDijeda(false);
 
-    const today = getTodayIso();
-    const selesaiIso = new Date().toISOString();
-    const durasiMenit = Math.max(1, Math.round((Date.now() - cur.mulaiMs) / 60000));
+      if (karenaWaktuHabis) {
+        mainkanNada(
+          'benar_lambat',
+          profilAktif.pengaturan.suara,
+          profilAktif.pengaturan.getar
+        );
+      }
 
-    const { streakBaru, tokenBebasBaru, mingguTokenBaru, pakaiToken } =
-      hitungStreakSesiTuntas(profilAktif, today);
+      const today = getTodayIso();
+      const selesaiIso = new Date().toISOString();
+      const durasiMenit = Math.max(1, Math.round((Date.now() - cur.mulaiMs) / 60000));
 
-    const sesiBaru: Sesi = {
-      tanggal: today,
-      mulai: cur.mulaiIso,
-      selesai: selesaiIso,
-      soal: cur.totalSoalDijawab,
-      benar: cur.totalBenarDijawab,
-      faktaBaru: cur.faktaBaruLancarCount,
-      menit: durasiMenit,
-      lancarTotal: hitungJumlahLancar(cur.petaFaktaDraft),
-    };
+      const { streakBaru, tokenBebasBaru, mingguTokenBaru, pakaiToken } =
+        hitungStreakSesiTuntas(profilAktif, today);
 
-    const profilTuntas: Profil = {
-      ...profilAktif,
-      fakta: cur.petaFaktaDraft,
-      sesi: [...profilAktif.sesi, sesiBaru],
-      streak: streakBaru,
-      tokenBebas: tokenBebasBaru,
-      mingguToken: mingguTokenBaru,
-    };
+      const sesiBaru: Sesi = {
+        tanggal: today,
+        mulai: cur.mulaiIso,
+        selesai: selesaiIso,
+        soal: cur.totalSoalDijawab,
+        benar: cur.totalBenarDijawab,
+        faktaBaru: cur.faktaBaruLancarCount,
+        menit: durasiMenit,
+        lancarTotal: hitungJumlahLancar(cur.petaFaktaDraft),
+      };
 
-    const finalDraft: DraftSesiHarian = {
-      ...cur,
-      pakaiTokenBebas: pakaiToken,
-      streakAkhir: streakBaru,
-    };
-    draftSesiRef.current = finalDraft;
-    setDraftSesi(finalDraft);
+      const profilTuntas: Profil = {
+        ...profilAktif,
+        fakta: cur.petaFaktaDraft,
+        sesi: [...profilAktif.sesi, sesiBaru],
+        streak: streakBaru,
+        tokenBebas: tokenBebasBaru,
+        mingguToken: mingguTokenBaru,
+      };
 
-    // Tulis localStorage HANYA di akhir sesi
-    const daftarBaru = commitProfilKeLokal(profilTuntas);
-    setDaftarProfil(daftarBaru);
-    setProfilAktif(profilTuntas);
-    setLayar('ringkasan_sesi');
+      const finalDraft: DraftSesiHarian = {
+        ...cur,
+        pakaiTokenBebas: pakaiToken,
+        streakAkhir: streakBaru,
+        waktuHabis: karenaWaktuHabis,
+      };
+      draftSesiRef.current = finalDraft;
+      setDraftSesi(finalDraft);
 
-    if (profilTuntas.akunSiswa) {
-      await sinkronkanProgresSiswaKeCloud(profilTuntas).catch(() => {});
+      // Tulis localStorage HANYA di akhir sesi
+      const daftarBaru = commitProfilKeLokal(profilTuntas);
+      setDaftarProfil(daftarBaru);
+      setProfilAktif(profilTuntas);
+      setLayar('ringkasan_sesi');
+
+      if (profilTuntas.akunSiswa) {
+        await sinkronkanProgresSiswaKeCloud(profilTuntas).catch(() => {});
+      }
+    },
+    [profilAktif]
+  );
+
+  // Timer hitung mundur selama sesi aktif; jika 0 detik, tutup & simpan sesi otomatis
+  const adalahLayarSesiAktif =
+    layar === 'pemanasan' ||
+    layar === 'jurus' ||
+    layar === 'latihan_inti' ||
+    layar === 'makhluk_bandel';
+
+  useEffect(() => {
+    if (!adalahLayarSesiAktif || sesiDijeda) return;
+
+    const interval = window.setInterval(() => {
+      setSisaDetikSesi((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(interval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(interval);
+  }, [adalahLayarSesiAktif, sesiDijeda]);
+
+  useEffect(() => {
+    if (adalahLayarSesiAktif && sisaDetikSesi === 0) {
+      tuntaskanSesiHarian(true);
     }
+  }, [adalahLayarSesiAktif, sisaDetikSesi, tuntaskanSesiHarian]);
+
+  const handleSelesaiMakhlukBandel = () => {
+    tuntaskanSesiHarian(false);
   };
 
   /* ============================================================================
@@ -505,6 +593,7 @@ export default function App() {
             onBukaMasukSiswa={() => setLayar('masuk_siswa')}
             onMasukGuruGoogle={handleMasukGuruGoogle}
             sedangLoginGuru={sedangLoginGuru}
+            pesanLoginGuru={pesanLoginGuru}
             guruAktifEmail={guruUser?.email}
             onBukaDashboardGuru={() => setLayar('dashboard_guru')}
           />
@@ -543,6 +632,47 @@ export default function App() {
           />
         )}
 
+        {/* Bilah Hitung Mundur Batas Waktu Sesi */}
+        {adalahLayarSesiAktif && draftSesi && (
+          <div className="mb-4 rounded-[18px] px-4 py-3 bg-white dark:bg-[#0E4A6B] border border-[#EAD6B3] dark:border-[#165D85] shadow-xs space-y-2">
+            <div className="flex items-center justify-between text-xs sm:text-sm font-bold">
+              <span className="inline-flex items-center gap-1.5 text-[#0E4A6B] dark:text-[#F7EBD2]">
+                <Clock
+                  className={`w-4 h-4 ${
+                    sisaDetikSesi <= 120 ? 'text-[#FFC94A]' : 'text-[#4FC3F7]'
+                  }`}
+                />
+                <span>
+                  {sesiDijeda ? 'Waktu sesi dijeda' : 'Sisa waktu sesi'}
+                </span>
+              </span>
+              <span
+                className={`font-display text-base font-extrabold tabular-nums ${
+                  sisaDetikSesi <= 120
+                    ? 'text-[#06283D] dark:text-[#FFC94A]'
+                    : 'text-[#06283D] dark:text-[#F7EBD2]'
+                }`}
+              >
+                {String(Math.floor(sisaDetikSesi / 60)).padStart(2, '0')}:
+                {String(sisaDetikSesi % 60).padStart(2, '0')}
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-[#F7EBD2] dark:bg-[#06283D] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  sisaDetikSesi <= 120 ? 'bg-[#FFC94A]' : 'bg-[#4FC3F7]'
+                }`}
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(100, Math.round((sisaDetikSesi / Math.max(1, totalDetikSesi)) * 100))
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         {layar === 'pemanasan' && profilAktif && draftSesi && (
           <LayarPemanasan
             soalList={draftSesi.soalPemanasan}
@@ -567,6 +697,7 @@ export default function App() {
             getarAktif={profilAktif.pengaturan.getar}
             onCatatJawaban={catatJawabanKeDraftSesi}
             onSelesaiLatihanInti={handleSelesaiLatihanInti}
+            onPerubahanJeda={setSesiDijeda}
           />
         )}
 
@@ -588,12 +719,16 @@ export default function App() {
             rataWaktuMs={
               draftSesi.totalSoalDijawab > 0
                 ? Math.round(draftSesi.totalWaktuMs / draftSesi.totalSoalDijawab)
-                : 2000
+                : 0
             }
             faktaBaruLancar={draftSesi.faktaBaruLancarCount}
             streak={draftSesi.streakAkhir}
             pakaiTokenBebas={draftSesi.pakaiTokenBebas}
+            waktuHabis={draftSesi.waktuHabis}
             onKembaliKePeta={() => setLayar('peta')}
+            onGantiAnakBerikutnya={() =>
+              setLayar(profilAktif.akunSiswa ? 'masuk_siswa' : 'pilih_profil')
+            }
           />
         )}
 
