@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Baloo 2", cursive, sans-serif;
+  --font-sans: "Nunito", system-ui, sans-serif;
+  --color-ocean-900: #06283D;
+  --color-ocean-800: #0A3854;
+  --color-ocean-700: #0E4A6B;
+  --color-ocean-600: #165D85;
+  --color-sand-50: #FFFDF8;
+  --color-sand-100: #F7EBD2;
+  --color-sand-200: #EAD6B3;
+  --color-coral-500: #FF6B57;
+  --color-coral-600: #E85844;
+  --color-leaf-500: #2FBF71;
+  --color-amber-400: #FFC94A;
+  --color-sky-400: #4FC3F7;
+  --color-slate-400: #8FA3B0;
+}
+
+:root {
+  --text-scale: 1;
+}
+
+html {
+  font-family: var(--font-sans);
+  font-size: calc(16px * var(--text-scale));
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background-color: #F7EBD2;
+  color: #06283D;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+html.dark body {
+  background-color: #06283D;
+  color: #F7EBD2;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

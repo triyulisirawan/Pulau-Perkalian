@@ -1,0 +1,6 @@
+{
+  "name": "Pulau Angka",
+  "description": "Aplikasi latihan kelancaran 15 fakta inti perkalian untuk anak SD kelas 3–6 dengan Peta 10x10, Jurus interaktif, Makhluk Bandel, dan Dashboard Guru.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

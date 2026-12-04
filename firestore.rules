@@ -1,0 +1,310 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHash(hashId) {
+      return hashId is string && hashId.size() == 64 && hashId.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'triyulisirawan@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidTeacherProfile(data) {
+      return data.keys().hasAll(['uid', 'nama', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'nama', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRosterStudent(data) {
+      return data.keys().hasAll([
+          'studentId', 'teacherUid', 'nama', 'kelas', 'rombel',
+          'kodeSiswa', 'pin', 'portalHash', 'aktif', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'teacherUid', 'nama', 'kelas', 'rombel',
+          'kodeSiswa', 'pin', 'portalHash', 'aktif', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 && data.teacherUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 60 &&
+        data.kelas is int && data.kelas >= 3 && data.kelas <= 6 &&
+        data.rombel is string && data.rombel.size() >= 1 && data.rombel.size() <= 24 &&
+        data.kodeSiswa is string && data.kodeSiswa.size() >= 4 && data.kodeSiswa.size() <= 16 && data.kodeSiswa.matches('^[A-Z0-9\\-]+$') &&
+        data.pin is string && data.pin.size() == 4 && data.pin.matches('^[0-9]{4}$') &&
+        data.portalHash is string && data.portalHash.size() == 64 && data.portalHash.matches('^[a-f0-9]{64}$') &&
+        data.aktif is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentPortal(data) {
+      return data.keys().hasAll([
+          'portalHash', 'studentId', 'teacherUid', 'kodeSiswa', 'nama',
+          'kelas', 'rombel', 'aktif', 'tesKilatSelesai', 'streak',
+          'tokenBebas', 'mingguToken', 'faktaCountLancar', 'totalMenit7Hari',
+          'fakta', 'sesi', 'pengaturan', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'portalHash', 'studentId', 'teacherUid', 'kodeSiswa', 'nama',
+          'kelas', 'rombel', 'aktif', 'tesKilatSelesai', 'streak',
+          'tokenBebas', 'mingguToken', 'faktaCountLancar', 'totalMenit7Hari',
+          'fakta', 'sesi', 'pengaturan', 'createdAt', 'updatedAt'
+        ]) &&
+        data.portalHash is string && data.portalHash.size() == 64 && data.portalHash.matches('^[a-f0-9]{64}$') &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 && data.teacherUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.kodeSiswa is string && data.kodeSiswa.size() >= 4 && data.kodeSiswa.size() <= 16 && data.kodeSiswa.matches('^[A-Z0-9\\-]+$') &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 60 &&
+        data.kelas is int && data.kelas >= 3 && data.kelas <= 6 &&
+        data.rombel is string && data.rombel.size() >= 1 && data.rombel.size() <= 24 &&
+        data.aktif is bool &&
+        data.tesKilatSelesai is bool &&
+        data.streak is int && data.streak >= 0 && data.streak <= 3650 &&
+        data.tokenBebas is int && data.tokenBebas >= 0 && data.tokenBebas <= 1 &&
+        data.mingguToken is string && data.mingguToken.size() >= 4 && data.mingguToken.size() <= 16 &&
+        data.faktaCountLancar is int && data.faktaCountLancar >= 0 && data.faktaCountLancar <= 15 &&
+        data.totalMenit7Hari is int && data.totalMenit7Hari >= 0 && data.totalMenit7Hari <= 10080 &&
+        data.fakta is map && data.fakta.size() <= 15 &&
+        data.sesi is list && data.sesi.size() <= 60 &&
+        (data.sesi.size() == 0 || data.sesi[0] is map) &&
+        data.pengaturan is map && data.pengaturan.size() <= 5 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection: /teachers/{teacherUid} (PII Isolated to Owner / Admin)
+    match /teachers/{teacherUid} {
+      allow get: if isVerifiedUser() && isValidId(teacherUid) && (request.auth.uid == teacherUid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser() &&
+        isValidId(teacherUid) &&
+        isValidTeacherProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().uid == teacherUid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(teacherUid) &&
+        isValidTeacherProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            request.auth.uid == teacherUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(teacherUid);
+
+      // 5. Subcollection: /teachers/{teacherUid}/roster/{studentId}
+      match /roster/{studentId} {
+        allow get: if isVerifiedUser() &&
+          isValidId(teacherUid) &&
+          isValidId(studentId) &&
+          (request.auth.uid == teacherUid || isAdmin()) &&
+          get(/databases/$(database)/documents/teachers/$(teacherUid)).data.uid == teacherUid;
+
+        allow list: if isVerifiedUser() &&
+          (resource.data.teacherUid == request.auth.uid || isAdmin()) &&
+          get(/databases/$(database)/documents/teachers/$(teacherUid)).data.uid == teacherUid;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(teacherUid) &&
+          isValidId(studentId) &&
+          request.auth.uid == teacherUid &&
+          isValidRosterStudent(incoming()) &&
+          incoming().studentId == studentId &&
+          incoming().teacherUid == request.auth.uid &&
+          incoming().teacherUid == teacherUid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/teachers/$(teacherUid)).data.uid == request.auth.uid;
+
+        allow update: if isVerifiedUser() &&
+          isValidId(teacherUid) &&
+          isValidId(studentId) &&
+          isValidRosterStudent(incoming()) &&
+          incoming().studentId == existing().studentId &&
+          incoming().teacherUid == existing().teacherUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            isAdmin() ||
+            (
+              request.auth.uid == teacherUid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'nama', 'kelas', 'rombel', 'kodeSiswa', 'pin', 'portalHash', 'aktif', 'updatedAt'
+              ]) &&
+              get(/databases/$(database)/documents/teachers/$(teacherUid)).data.uid == request.auth.uid
+            )
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidId(teacherUid) &&
+          isValidId(studentId) &&
+          (request.auth.uid == teacherUid || isAdmin()) &&
+          get(/databases/$(database)/documents/teachers/$(teacherUid)).data.uid == teacherUid;
+      }
+    }
+
+    // 6. Collection: /studentPortals/{portalHash}
+    match /studentPortals/{portalHash} {
+      // Single-doc lookup allowed via exact 64-char SHA-256 capability key OR owner teacher
+      allow get: if isValidHash(portalHash) && (
+        resource == null ||
+        resource.data.portalHash == portalHash ||
+        (isVerifiedUser() && (resource.data.teacherUid == request.auth.uid || isAdmin()))
+      );
+
+      // List queries strictly restricted to owner teacher (students can never enumerate portals)
+      allow list: if isVerifiedUser() && (resource.data.teacherUid == request.auth.uid || isAdmin());
+
+      // Only verified owner teacher can create a student portal
+      allow create: if isVerifiedUser() &&
+        isValidHash(portalHash) &&
+        isValidStudentPortal(incoming()) &&
+        incoming().portalHash == portalHash &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+
+      // Tiered Update: Tier 1 (Teacher / Admin) or Tier 2 (Student holding exact capability hash on active account)
+      allow update: if isValidHash(portalHash) &&
+        isValidStudentPortal(incoming()) &&
+        incoming().portalHash == existing().portalHash &&
+        incoming().studentId == existing().studentId &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Tier 1: Owner Teacher updating student profile or state
+          (
+            isVerifiedUser() &&
+            existing().teacherUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nama', 'kelas', 'rombel', 'aktif', 'tesKilatSelesai',
+              'streak', 'tokenBebas', 'mingguToken', 'faktaCountLancar',
+              'totalMenit7Hari', 'fakta', 'sesi', 'pengaturan', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Active Student syncing end-of-session / flash-test progress via capability hash
+          (
+            existing().aktif == true &&
+            incoming().kodeSiswa == existing().kodeSiswa &&
+            incoming().nama == existing().nama &&
+            incoming().kelas == existing().kelas &&
+            incoming().rombel == existing().rombel &&
+            incoming().aktif == existing().aktif &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'tesKilatSelesai', 'streak', 'tokenBebas', 'mingguToken',
+              'faktaCountLancar', 'totalMenit7Hari', 'fakta', 'sesi',
+              'pengaturan', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidHash(portalHash) &&
+        (existing().teacherUid == request.auth.uid || isAdmin());
+    }
+
+    function isValidStudentDirectory(data) {
+      return data.keys().hasAll([
+          'studentId', 'teacherUid', 'nama', 'kelas', 'rombel',
+          'kodeSiswa', 'aktif', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentId', 'teacherUid', 'nama', 'kelas', 'rombel',
+          'kodeSiswa', 'aktif', 'createdAt', 'updatedAt'
+        ]) &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.teacherUid is string && data.teacherUid.size() >= 1 && data.teacherUid.size() <= 128 && data.teacherUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 60 &&
+        data.kelas is int && data.kelas >= 3 && data.kelas <= 6 &&
+        data.rombel is string && data.rombel.size() >= 1 && data.rombel.size() <= 24 &&
+        data.kodeSiswa is string && data.kodeSiswa.size() >= 4 && data.kodeSiswa.size() <= 16 && data.kodeSiswa.matches('^[A-Z0-9\\-]+$') &&
+        data.aktif is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 7. Collection: /studentDirectory/{studentId} (Active student names for login dropdown, zero PIN/PII)
+    match /studentDirectory/{studentId} {
+      allow get: if isValidId(studentId) && (
+        resource.data.aktif == true ||
+        (isVerifiedUser() && (resource.data.teacherUid == request.auth.uid || isAdmin()))
+      );
+
+      allow list: if resource.data.aktif == true ||
+        (isVerifiedUser() && (resource.data.teacherUid == request.auth.uid || isAdmin()));
+
+      allow create: if isVerifiedUser() &&
+        isValidId(studentId) &&
+        isValidStudentDirectory(incoming()) &&
+        incoming().studentId == studentId &&
+        incoming().teacherUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+
+      allow update: if isVerifiedUser() &&
+        isValidId(studentId) &&
+        isValidStudentDirectory(incoming()) &&
+        incoming().studentId == existing().studentId &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            existing().teacherUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nama', 'kelas', 'rombel', 'kodeSiswa', 'aktif', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(studentId) &&
+        (existing().teacherUid == request.auth.uid || isAdmin());
+    }
+  }
+}

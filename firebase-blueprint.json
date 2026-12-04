@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Profil akun guru yang masuk menggunakan Google Sign-In",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID guru",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Nama tampilan guru",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Email Google guru",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan profil guru"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan profil guru"
+        }
+      },
+      "required": ["uid", "nama", "email", "createdAt", "updatedAt"]
+    },
+    "RosterStudent": {
+      "title": "RosterStudent",
+      "description": "Data kredensial siswa yang disimpan privat di bawah akun guru",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "description": "ID unik siswa",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "description": "UID guru pemilik akun siswa",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Nama panggilan atau lengkap siswa",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "kelas": {
+          "type": "integer",
+          "description": "Kelas SD (3-6)",
+          "enum": [3, 4, 5, 6]
+        },
+        "rombel": {
+          "type": "string",
+          "description": "Nama rombongan belajar / kelas (mis. 4A)",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "kodeSiswa": {
+          "type": "string",
+          "description": "Kode masuk siswa (mis. PA4A01)",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "pin": {
+          "type": "string",
+          "description": "PIN 4 digit untuk login siswa",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "portalHash": {
+          "type": "string",
+          "description": "Kunci dokumen portal siswa (SHA-256 hex 64 karakter dari kodeSiswa:pin)",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "aktif": {
+          "type": "boolean",
+          "description": "Status aktif akun siswa"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan akun siswa"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan akun siswa"
+        }
+      },
+      "required": [
+        "studentId",
+        "teacherUid",
+        "nama",
+        "kelas",
+        "rombel",
+        "kodeSiswa",
+        "pin",
+        "portalHash",
+        "aktif",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentPortal": {
+      "title": "StudentPortal",
+      "description": "Dokumen progres belajar siswa yang diakses menggunakan kunci hash kodeSiswa+PIN serta dipantau oleh guru",
+      "type": "object",
+      "properties": {
+        "portalHash": {
+          "type": "string",
+          "description": "SHA-256 hex 64 karakter dari kodeSiswa:pin",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "ID unik siswa",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "description": "UID guru pemilik kelas",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kodeSiswa": {
+          "type": "string",
+          "description": "Kode masuk siswa",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Nama siswa",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "kelas": {
+          "type": "integer",
+          "description": "Kelas SD (3-6)",
+          "enum": [3, 4, 5, 6]
+        },
+        "rombel": {
+          "type": "string",
+          "description": "Rombel siswa",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "aktif": {
+          "type": "boolean",
+          "description": "Apakah akun siswa aktif"
+        },
+        "tesKilatSelesai": {
+          "type": "boolean",
+          "description": "Apakah tes kilat awal sudah selesai"
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Jumlah hari berturut-turut sesi tuntas"
+        },
+        "tokenBebas": {
+          "type": "integer",
+          "description": "Sisa token bebas minggu ini (0 atau 1)"
+        },
+        "mingguToken": {
+          "type": "string",
+          "description": "Penanda minggu ISO untuk reset token bebas",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "faktaCountLancar": {
+          "type": "integer",
+          "description": "Jumlah fakta inti yang sudah berstatus lancar (0-15)"
+        },
+        "totalMenit7Hari": {
+          "type": "integer",
+          "description": "Total menit belajar dalam 7 hari terakhir"
+        },
+        "fakta": {
+          "type": "object",
+          "description": "Map 15 fakta inti perkalian (4x4 s.d. 9x9)"
+        },
+        "sesi": {
+          "type": "string",
+          "description": "Daftar riwayat sesi (maksimal 60 sesi terbaru) dalam struktur list"
+        },
+        "pengaturan": {
+          "type": "object",
+          "description": "Preferensi suara, skalaTeks, dan getar siswa"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen portal"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu sinkronisasi terakhir"
+        }
+      },
+      "required": [
+        "portalHash",
+        "studentId",
+        "teacherUid",
+        "kodeSiswa",
+        "nama",
+        "kelas",
+        "rombel",
+        "aktif",
+        "tesKilatSelesai",
+        "streak",
+        "tokenBebas",
+        "mingguToken",
+        "faktaCountLancar",
+        "totalMenit7Hari",
+        "fakta",
+        "sesi",
+        "pengaturan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentDirectory": {
+      "title": "StudentDirectory",
+      "description": "Daftar nama siswa aktif tanpa PIN/PII untuk dropdown halaman Masuk Akun Siswa",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "description": "ID unik siswa",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUid": {
+          "type": "string",
+          "description": "UID guru pemilik kelas",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "description": "Nama siswa yang ditampilkan pada dropdown login",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "kelas": {
+          "type": "integer",
+          "description": "Kelas SD (3-6)",
+          "enum": [3, 4, 5, 6]
+        },
+        "rombel": {
+          "type": "string",
+          "description": "Rombongan belajar siswa",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "kodeSiswa": {
+          "type": "string",
+          "description": "Kode siswa internal untuk mencocokkan hash PIN",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "aktif": {
+          "type": "boolean",
+          "description": "Status aktif siswa di dropdown login"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan entri direktori"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan entri direktori"
+        }
+      },
+      "required": [
+        "studentId",
+        "teacherUid",
+        "nama",
+        "kelas",
+        "rombel",
+        "kodeSiswa",
+        "aktif",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherUid}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Dokumen profil guru (PII terisolasi untuk pemilik UID)"
+    },
+    "/teachers/{teacherUid}/roster/{studentId}": {
+      "schema": { "$ref": "#/entities/RosterStudent" },
+      "description": "Subkoleksi daftar siswa dan PIN milik guru"
+    },
+    "/studentPortals/{portalHash}": {
+      "schema": { "$ref": "#/entities/StudentPortal" },
+      "description": "Dokumen portal progres belajar siswa yang diakses dengan capability hash SHA-256(kodeSiswa:PIN) atau dibaca/dikelola oleh guru pemiliknya"
+    },
+    "/studentDirectory/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentDirectory" },
+      "description": "Direktori nama siswa aktif untuk dropdown pada halaman masuk akun siswa tanpa membuka PIN atau PII"
+    }
+  }
+}
