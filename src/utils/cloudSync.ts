@@ -21,6 +21,7 @@ import {
   hitungJumlahLancar,
   hitungMenit7Hari,
 } from './mathEngine';
+import { simpanBatasMenitGuruLokal } from './storage';
 
 export interface RosterStudentDoc {
   studentId: string;
@@ -66,6 +67,15 @@ export interface StudentPortalDoc {
     skalaTeks: 1.0 | 1.15 | 1.3;
     getar: boolean;
   };
+  batasMenitSesi?: number;
+}
+
+function normalisasiBatasMenit(nilai: unknown): number {
+  const n = Number(nilai);
+  if (Number.isFinite(n) && n >= 1) {
+    return Math.min(180, Math.round(n));
+  }
+  return 10;
 }
 
 export async function hitungPortalHash(kodeSiswa: string, pin: string): Promise<string> {
@@ -103,6 +113,7 @@ export async function pastikanProfilGuru(): Promise<void> {
         uid: user.uid,
         nama,
         email,
+        batasMenitSesi: 10,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -119,6 +130,7 @@ export async function buatAkunSiswaOlehGuru(input: {
   kodeSiswa?: string;
   pin?: string;
   urutan?: number;
+  batasMenitSesi?: number;
 }): Promise<RosterStudentDoc> {
   const user = auth.currentUser;
   if (!user) throw new Error('Guru belum masuk.');
@@ -172,6 +184,7 @@ export async function buatAkunSiswaOlehGuru(input: {
       skalaTeks: 1.0,
       getar: true,
     },
+    batasMenitSesi: normalisasiBatasMenit(input.batasMenitSesi),
   };
 
   const directoryData: StudentDirectoryDoc = {
@@ -212,14 +225,16 @@ export async function buatAkunSiswaOlehGuru(input: {
 export async function muatDataDashboardGuru(): Promise<{
   roster: RosterStudentDoc[];
   portals: Record<string, StudentPortalDoc>;
+  batasMenitSesi: number;
 }> {
   const user = auth.currentUser;
-  if (!user) return { roster: [], portals: {} };
+  if (!user) return { roster: [], portals: {}, batasMenitSesi: 10 };
 
   const rosterPath = `teachers/${user.uid}/roster`;
   const portalsPath = 'studentPortals';
 
   try {
+    const teacherRef = doc(db, 'teachers', user.uid);
     const rosterQ = query(
       collection(db, 'teachers', user.uid, 'roster'),
       where('teacherUid', '==', user.uid),
@@ -237,11 +252,18 @@ export async function muatDataDashboardGuru(): Promise<{
       limit(150)
     );
 
-    const [rosterSnap, portalsSnap, dirSnap] = await Promise.all([
+    const [teacherSnap, rosterSnap, portalsSnap, dirSnap] = await Promise.all([
+      getDoc(teacherRef),
       getDocs(rosterQ),
       getDocs(portalsQ),
       getDocs(dirQ),
     ]);
+
+    const batasMenitSesi = normalisasiBatasMenit(
+      teacherSnap.exists() ? teacherSnap.data()?.batasMenitSesi : 10
+    );
+    simpanBatasMenitGuruLokal(batasMenitSesi);
+
     const roster: RosterStudentDoc[] = [];
     rosterSnap.forEach((d) => {
       roster.push(d.data() as RosterStudentDoc);
@@ -275,9 +297,60 @@ export async function muatDataDashboardGuru(): Promise<{
       await syncBatch.commit().catch(() => {});
     }
 
-    return { roster, portals };
+    return { roster, portals, batasMenitSesi };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, `${rosterPath} & ${portalsPath}`);
+  }
+}
+
+export async function simpanBatasMenitSesiGuru(
+  menitBaru: number,
+  portalHashes: string[]
+): Promise<number> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Guru belum masuk.');
+  const validMenit = normalisasiBatasMenit(menitBaru);
+  const path = `teachers/${user.uid}`;
+
+  try {
+    await updateDoc(doc(db, 'teachers', user.uid), {
+      batasMenitSesi: validMenit,
+      updatedAt: serverTimestamp(),
+    });
+
+    const uniqueHashes = Array.from(new Set(portalHashes.filter(Boolean)));
+    const chunkSize = 400;
+    for (let i = 0; i < uniqueHashes.length; i += chunkSize) {
+      const chunk = uniqueHashes.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      for (const portalHash of chunk) {
+        batch.update(doc(db, 'studentPortals', portalHash), {
+          batasMenitSesi: validMenit,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+
+    simpanBatasMenitGuruLokal(validMenit);
+    return validMenit;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function ambilBatasMenitSiswaTerbaru(portalHash: string): Promise<number | null> {
+  if (!portalHash) return null;
+  try {
+    const snap = await getDoc(doc(db, 'studentPortals', portalHash));
+    if (!snap.exists()) return null;
+    const data = snap.data() as StudentPortalDoc;
+    if (typeof data.batasMenitSesi === 'number') {
+      return normalisasiBatasMenit(data.batasMenitSesi);
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
@@ -342,7 +415,10 @@ export async function masukSebagaiSiswaDenganKode(
       tokenBebas: typeof data.tokenBebas === 'number' ? data.tokenBebas : 1,
       mingguToken: data.mingguToken || getIsoWeekKey(getTodayIso()),
       tesKilatSelesai: Boolean(data.tesKilatSelesai),
-      pengaturan: data.pengaturan || { suara: true, skalaTeks: 1.0, getar: true },
+      pengaturan: {
+        ...(data.pengaturan || { suara: true, skalaTeks: 1.0, getar: true }),
+        batasMenitSesi: normalisasiBatasMenit(data.batasMenitSesi),
+      },
       akunSiswa: {
         portalHash: data.portalHash,
         studentId: data.studentId,

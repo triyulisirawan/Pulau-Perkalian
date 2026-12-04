@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Clock,
   Copy,
   Download,
   Eye,
@@ -23,6 +24,7 @@ import {
   muatDataDashboardGuru,
   parseCsvDaftarSiswa,
   RosterStudentDoc,
+  simpanBatasMenitSesiGuru,
   StudentPortalDoc,
 } from '../utils/cloudSync';
 import { FAKTA_INTI_LIST, hitungJumlahLancar, hitungMenit7Hari } from '../utils/mathEngine';
@@ -59,6 +61,15 @@ export function LayarDashboardGuru({
   const [pratinjauCsv, setPratinjauCsv] = useState<BarisCsvSiswa[]>([]);
   const [sedangImporCsv, setSedangImporCsv] = useState(false);
 
+  // Pengaturan batas waktu pengerjaan per sesi (khusus akun guru)
+  const [batasMenitSesi, setBatasMenitSesi] = useState<number>(10);
+  const [inputBatasMenit, setInputBatasMenit] = useState<string>('10');
+  const [sedangSimpanBatas, setSedangSimpanBatas] = useState(false);
+  const [pesanBatasWaktu, setPesanBatasWaktu] = useState<{
+    tipe: 'sukses' | 'peringatan';
+    teks: string;
+  } | null>(null);
+
   // Siswa yang sedang diinspeksi detailnya
   const [siswaDetail, setSiswaDetail] = useState<RosterStudentDoc | null>(null);
   const [salinBerhasilId, setSalinBerhasilId] = useState<string | null>(null);
@@ -69,8 +80,38 @@ export function LayarDashboardGuru({
       const hasil = await muatDataDashboardGuru();
       setRoster(hasil.roster);
       setPortals(hasil.portals);
+      setBatasMenitSesi(hasil.batasMenitSesi);
+      setInputBatasMenit(String(hasil.batasMenitSesi));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSimpanBatasWaktuGuru = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const angka = parseInt(inputBatasMenit.trim(), 10);
+    if (!Number.isFinite(angka) || angka < 1 || angka > 180) {
+      setPesanBatasWaktu({
+        tipe: 'peringatan',
+        teks: 'Masukkan angka antara 1 sampai 180 menit.',
+      });
+      return;
+    }
+    setSedangSimpanBatas(true);
+    setPesanBatasWaktu(null);
+    try {
+      const validMenit = await simpanBatasMenitSesiGuru(
+        angka,
+        roster.map((r) => r.portalHash)
+      );
+      setBatasMenitSesi(validMenit);
+      setInputBatasMenit(String(validMenit));
+      setPesanBatasWaktu({
+        tipe: 'sukses',
+        teks: `Batas waktu sesi disimpan: ${validMenit} menit (berlaku untuk semua akun siswa Anda).`,
+      });
+    } finally {
+      setSedangSimpanBatas(false);
     }
   };
 
@@ -88,6 +129,7 @@ export function LayarDashboardGuru({
         kelas: kelasBaru,
         rombel: rombelBaru.trim() || `${kelasBaru}A`,
         urutan: roster.length + 1,
+        batasMenitSesi,
       });
       setNamaBaru('');
       setModalTambahTerbuka(false);
@@ -139,6 +181,7 @@ export function LayarDashboardGuru({
           kodeSiswa: b.kodeSiswa,
           pin: b.pin,
           urutan,
+          batasMenitSesi,
         });
         urutan++;
       }
@@ -321,6 +364,75 @@ export function LayarDashboardGuru({
           )}
         </div>
       </div>
+
+      {/* Pengaturan Khusus Guru: Batas Waktu per Sesi (form bebas angka dalam menit) */}
+      <form
+        onSubmit={handleSimpanBatasWaktuGuru}
+        className="rounded-[20px] p-5 bg-white dark:bg-[#0E4A6B] border border-[#EAD6B3] dark:border-[#165D85] shadow-sm space-y-3"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-0.5">
+            <label
+              htmlFor="guru-input-batas-menit"
+              className="font-display text-lg font-bold flex items-center gap-2"
+            >
+              <Clock className="w-5 h-5 text-[#FFC94A]" />
+              <span>Batas Waktu per Sesi (Khusus Guru)</span>
+            </label>
+            <p className="text-xs text-[#0E4A6B] dark:text-[#F7EBD2]/80">
+              Tentukan durasi pengerjaan dalam menit. Jika waktu habis, sesi siswa langsung disimpan dan ditutup otomatis agar bisa bergantian perangkat.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2.5 rounded-[16px] bg-[#F7EBD2]/40 dark:bg-[#06283D] border border-[#EAD6B3] dark:border-[#165D85] px-4 min-h-[52px] sm:w-[190px] focus-within:border-[#4FC3F7]">
+              <input
+                id="guru-input-batas-menit"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={180}
+                step={1}
+                value={inputBatasMenit}
+                onChange={(e) => {
+                  setInputBatasMenit(e.target.value);
+                  setPesanBatasWaktu(null);
+                }}
+                placeholder="Contoh: 10"
+                className="w-full bg-transparent font-display font-extrabold text-xl tabular-nums outline-none"
+              />
+              <span className="font-display font-bold text-sm text-[#0E4A6B] dark:text-[#F7EBD2]/80 shrink-0">
+                menit
+              </span>
+            </div>
+            <button
+              type="submit"
+              disabled={sedangSimpanBatas}
+              className="min-h-[52px] px-6 rounded-full bg-[#FF6B57] hover:bg-[#E85844] text-white font-display font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <Check className="w-4 h-4" />
+              <span>{sedangSimpanBatas ? 'Menyimpan...' : 'Simpan'}</span>
+            </button>
+          </div>
+        </div>
+
+        {pesanBatasWaktu && (
+          <p
+            className={`text-xs font-bold flex items-center gap-1.5 ${
+              pesanBatasWaktu.tipe === 'sukses'
+                ? 'text-[#2FBF71]'
+                : 'text-[#06283D] dark:text-[#FFC94A]'
+            }`}
+          >
+            {pesanBatasWaktu.tipe === 'sukses' ? (
+              <Check className="w-4 h-4 text-[#2FBF71] shrink-0" />
+            ) : (
+              <Clock className="w-4 h-4 text-[#FFC94A] shrink-0" />
+            )}
+            <span>{pesanBatasWaktu.teks}</span>
+          </p>
+        )}
+      </form>
 
       {/* Peta Penguasaan 15 Fakta Inti Seluruh Kelas */}
       {totalSiswa > 0 && (

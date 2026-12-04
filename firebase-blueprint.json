@@ -25,6 +25,10 @@
           "minLength": 3,
           "maxLength": 120
         },
+        "batasMenitSesi": {
+          "type": "integer",
+          "description": "Batas waktu pengerjaan per sesi dalam menit (1-180), hanya diatur oleh guru"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -215,6 +219,10 @@
         "pengaturan": {
           "type": "object",
           "description": "Preferensi suara, skalaTeks, dan getar siswa"
+        },
+        "batasMenitSesi": {
+          "type": "integer",
+          "description": "Batas waktu pengerjaan per sesi dalam menit (1-180) yang ditetapkan oleh guru"
         },
         "createdAt": {
           "type": "string",

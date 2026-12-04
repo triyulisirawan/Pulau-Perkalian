@@ -10,6 +10,7 @@ import { auth, googleProvider, testConnection } from './firebase';
 import { Fakta, KelasSD, LayarApp, ModeTema, Profil, Sesi, SoalLatihan } from './types';
 import { mainkanNada } from './utils/sound';
 import {
+  ambilBatasMenitSiswaTerbaru,
   masukSebagaiSiswaDenganKode,
   pastikanProfilGuru,
   sinkronkanProgresSiswaKeCloud,
@@ -27,6 +28,7 @@ import {
   prosesJawabanFakta,
 } from './utils/mathEngine';
 import {
+  bacaBatasMenitGuruLokal,
   bacaDataLokal,
   bacaTemaLokal,
   commitProfilKeLokal,
@@ -90,6 +92,7 @@ export default function App() {
   const [sisaDetikSesi, setSisaDetikSesi] = useState<number>(600);
   const [sesiDijeda, setSesiDijeda] = useState<boolean>(false);
   const sudahMenutupSesiRef = useRef<boolean>(false);
+  const sedangMemulaiSesiRef = useRef<boolean>(false);
 
   // 1. Uji koneksi Firestore & muat data localStorage saat awal aplikasi dibuka
   useEffect(() => {
@@ -265,47 +268,63 @@ export default function App() {
   /* ============================================================================
    * HANDLER ALUR SESI HARIAN (Pemanasan -> Jurus -> Latihan Inti -> Makhluk Bandel -> Ringkasan)
    * ============================================================================ */
-  const handleMulaiSesiHariIni = () => {
-    if (!profilAktif) return;
-    const today = getTodayIso();
-    const salinanFakta: Record<string, Fakta> = JSON.parse(JSON.stringify(profilAktif.fakta));
-    const soalPemanasan = buatSoalPemanasan(salinanFakta, today);
-    const faktaJurus = pilihFaktaJurus(salinanFakta);
-    const { soalList: soalLatihanInti } = buatSoalLatihanInti(salinanFakta, faktaJurus.id);
-    const faktaMakhlukBandel = pilihFaktaMakhlukBandel(salinanFakta, []);
+  const handleMulaiSesiHariIni = async () => {
+    if (!profilAktif || sedangMemulaiSesiRef.current) return;
+    sedangMemulaiSesiRef.current = true;
+    try {
+      const today = getTodayIso();
+      const salinanFakta: Record<string, Fakta> = JSON.parse(JSON.stringify(profilAktif.fakta));
+      const soalPemanasan = buatSoalPemanasan(salinanFakta, today);
+      const faktaJurus = pilihFaktaJurus(salinanFakta);
+      const { soalList: soalLatihanInti } = buatSoalLatihanInti(salinanFakta, faktaJurus.id);
+      const faktaMakhlukBandel = pilihFaktaMakhlukBandel(salinanFakta, []);
 
-    const rawMenit = Number(profilAktif.pengaturan.batasMenitSesi);
-    const batasMenit =
-      Number.isFinite(rawMenit) && rawMenit >= 1
-        ? Math.min(180, Math.round(rawMenit))
-        : 10;
-    const detikBatas = batasMenit * 60;
+      let batasMenitSumber: number | null = null;
+      if (profilAktif.akunSiswa?.portalHash) {
+        batasMenitSumber = await ambilBatasMenitSiswaTerbaru(profilAktif.akunSiswa.portalHash);
+        if (batasMenitSumber === null && typeof profilAktif.pengaturan.batasMenitSesi === 'number') {
+          batasMenitSumber = profilAktif.pengaturan.batasMenitSesi;
+        }
+      }
+      if (batasMenitSumber === null) {
+        batasMenitSumber = bacaBatasMenitGuruLokal();
+      }
 
-    const draftAwal: DraftSesiHarian = {
-      mulaiIso: new Date().toISOString(),
-      mulaiMs: Date.now(),
-      petaFaktaDraft: salinanFakta,
-      soalPemanasan,
-      faktaJurus,
-      soalLatihanInti,
-      faktaMakhlukBandel,
-      totalSoalDijawab: 0,
-      totalBenarDijawab: 0,
-      totalWaktuMs: 0,
-      faktaBaruLancarCount: 0,
-      keliruIds: [],
-      pakaiTokenBebas: false,
-      streakAkhir: profilAktif.streak,
-      waktuHabis: false,
-    };
+      const rawMenit = Number(batasMenitSumber);
+      const batasMenit =
+        Number.isFinite(rawMenit) && rawMenit >= 1
+          ? Math.min(180, Math.round(rawMenit))
+          : 10;
+      const detikBatas = batasMenit * 60;
 
-    sudahMenutupSesiRef.current = false;
-    draftSesiRef.current = draftAwal;
-    setDraftSesi(draftAwal);
-    setTotalDetikSesi(detikBatas);
-    setSisaDetikSesi(detikBatas);
-    setSesiDijeda(false);
-    setLayar('pemanasan');
+      const draftAwal: DraftSesiHarian = {
+        mulaiIso: new Date().toISOString(),
+        mulaiMs: Date.now(),
+        petaFaktaDraft: salinanFakta,
+        soalPemanasan,
+        faktaJurus,
+        soalLatihanInti,
+        faktaMakhlukBandel,
+        totalSoalDijawab: 0,
+        totalBenarDijawab: 0,
+        totalWaktuMs: 0,
+        faktaBaruLancarCount: 0,
+        keliruIds: [],
+        pakaiTokenBebas: false,
+        streakAkhir: profilAktif.streak,
+        waktuHabis: false,
+      };
+
+      sudahMenutupSesiRef.current = false;
+      draftSesiRef.current = draftAwal;
+      setDraftSesi(draftAwal);
+      setTotalDetikSesi(detikBatas);
+      setSisaDetikSesi(detikBatas);
+      setSesiDijeda(false);
+      setLayar('pemanasan');
+    } finally {
+      sedangMemulaiSesiRef.current = false;
+    }
   };
 
   const catatJawabanKeDraftSesi = (faktaId: string, benar: boolean, waktuMs: number) => {
@@ -464,11 +483,13 @@ export default function App() {
    * ============================================================================ */
   const handleUbahPengaturanProfil = (perubahan: Partial<Profil['pengaturan']>) => {
     if (!profilAktif) return;
+    const { batasMenitSesi: _diabaikan, ...perubahanSiswa } = perubahan;
+    void _diabaikan;
     const diperbarui: Profil = {
       ...profilAktif,
       pengaturan: {
         ...profilAktif.pengaturan,
-        ...perubahan,
+        ...perubahanSiswa,
       },
     };
     const daftarBaru = commitProfilKeLokal(diperbarui);

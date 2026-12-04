@@ -91,6 +91,30 @@ export function bacaTemaLokal(): ModeTema {
   }
 }
 
+const STORAGE_KEY_TEACHER_LIMIT = 'pulau_angka_teacher_batas_menit_v1';
+
+export function bacaBatasMenitGuruLokal(): number {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_TEACHER_LIMIT);
+    const angka = raw ? parseInt(raw, 10) : NaN;
+    if (Number.isFinite(angka) && angka >= 1 && angka <= 180) {
+      return angka;
+    }
+    return 10;
+  } catch {
+    return 10;
+  }
+}
+
+export function simpanBatasMenitGuruLokal(menit: number): void {
+  try {
+    const valid = Math.max(1, Math.min(180, Math.round(menit)));
+    localStorage.setItem(STORAGE_KEY_TEACHER_LIMIT, String(valid));
+  } catch {
+    // ignore
+  }
+}
+
 export function simpanTemaLokal(tema: ModeTema): void {
   try {
     localStorage.setItem(STORAGE_KEY_THEME, tema);

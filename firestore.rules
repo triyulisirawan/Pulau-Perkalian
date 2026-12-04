@@ -42,10 +42,11 @@ service cloud.firestore {
     // 3. Entity Validation Blueprints
     function isValidTeacherProfile(data) {
       return data.keys().hasAll(['uid', 'nama', 'email', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'nama', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'nama', 'email', 'batasMenitSesi', 'createdAt', 'updatedAt']) &&
         data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 80 &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        (!('batasMenitSesi' in data) || (data.batasMenitSesi is int && data.batasMenitSesi >= 1 && data.batasMenitSesi <= 180)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -83,7 +84,7 @@ service cloud.firestore {
           'portalHash', 'studentId', 'teacherUid', 'kodeSiswa', 'nama',
           'kelas', 'rombel', 'aktif', 'tesKilatSelesai', 'streak',
           'tokenBebas', 'mingguToken', 'faktaCountLancar', 'totalMenit7Hari',
-          'fakta', 'sesi', 'pengaturan', 'createdAt', 'updatedAt'
+          'fakta', 'sesi', 'pengaturan', 'batasMenitSesi', 'createdAt', 'updatedAt'
         ]) &&
         data.portalHash is string && data.portalHash.size() == 64 && data.portalHash.matches('^[a-f0-9]{64}$') &&
         data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 && data.studentId.matches('^[a-zA-Z0-9_\\-]+$') &&
@@ -103,6 +104,7 @@ service cloud.firestore {
         data.sesi is list && data.sesi.size() <= 60 &&
         (data.sesi.size() == 0 || data.sesi[0] is map) &&
         data.pengaturan is map && data.pengaturan.size() <= 5 &&
+        (!('batasMenitSesi' in data) || (data.batasMenitSesi is int && data.batasMenitSesi >= 1 && data.batasMenitSesi <= 180)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -129,7 +131,7 @@ service cloud.firestore {
           isAdmin() ||
           (
             request.auth.uid == teacherUid &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'email', 'batasMenitSesi', 'updatedAt'])
           )
         );
 
@@ -216,17 +218,17 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
-          // Tier 1: Owner Teacher updating student profile or state
+          // Tier 1: Owner Teacher updating student profile, batasMenitSesi, or state
           (
             isVerifiedUser() &&
             existing().teacherUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'nama', 'kelas', 'rombel', 'aktif', 'tesKilatSelesai',
               'streak', 'tokenBebas', 'mingguToken', 'faktaCountLancar',
-              'totalMenit7Hari', 'fakta', 'sesi', 'pengaturan', 'updatedAt'
+              'totalMenit7Hari', 'fakta', 'sesi', 'pengaturan', 'batasMenitSesi', 'updatedAt'
             ])
           ) ||
-          // Tier 2: Active Student syncing end-of-session / flash-test progress via capability hash
+          // Tier 2: Active Student syncing end-of-session / flash-test progress via capability hash (cannot change batasMenitSesi)
           (
             existing().aktif == true &&
             incoming().kodeSiswa == existing().kodeSiswa &&
